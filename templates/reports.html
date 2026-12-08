@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Reports · DockQ{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <h1 class="h3 mb-0">Reports</h1>
+  <a href="{{ url_for('staff_dashboard') }}" class="btn btn-outline-secondary btn-sm">
+    Back to staff dashboard
+  </a>
+</div>
+
+<section class="mb-5" aria-labelledby="daily-summary-heading">
+  <h2 id="daily-summary-heading" class="h4">Last 7 days</h2>
+  <div class="table-responsive">
+    <table class="table align-middle">
+      <caption>Joined, served and left tickets per day</caption>
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col">Joined</th>
+          <th scope="col">Served</th>
+          <th scope="col">Left</th>
+          <th scope="col">Served %</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for day in days %}
+        <tr>
+          <td>{{ day.day }}</td>
+          <td>{{ day.joined }}</td>
+          <td>{{ day.served }}</td>
+          <td>{{ day.left_queue }}</td>
+          <td>{{ "%.1f"|format(day.served_pct) }}%</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5" class="text-center text-body-secondary py-4">
+            No tickets have been created yet.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="mb-5" aria-labelledby="services-today-heading">
+  <h2 id="services-today-heading" class="h4">Today by service</h2>
+  <div class="table-responsive">
+    <table class="table align-middle">
+      <caption>Ticket count and average wait for each service today</caption>
+      <thead>
+        <tr>
+          <th scope="col">Service</th>
+          <th scope="col">Tickets</th>
+          <th scope="col">Average wait</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for service in services %}
+        <tr>
+          <td>{{ service.name }}</td>
+          <td>{{ service.tickets }}</td>
+          <td>
+            {% if service.avg_wait is not none %}
+              {{ (service.avg_wait.total_seconds() // 60)|int }} min
+            {% else %}
+              —
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="3" class="text-center text-body-secondary py-4">
+            No services are available.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="vehicle-report-heading">
+  <h2 id="vehicle-report-heading" class="h4">Load by vehicle type</h2>
+  <div class="table-responsive">
+    <table class="table align-middle">
+      <caption>Dispatcher report showing volume and average wait by vehicle type</caption>
+      <thead>
+        <tr>
+          <th scope="col">Vehicle type</th>
+          <th scope="col">Tickets</th>
+          <th scope="col">Served</th>
+          <th scope="col">Average wait</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for vehicle in vehicles %}
+        <tr>
+          <td>{{ vehicle.vehicle_type|capitalize }}</td>
+          <td>{{ vehicle.tickets }}</td>
+          <td>{{ vehicle.served }}</td>
+          <td>
+            {% if vehicle.avg_wait is not none %}
+              {{ (vehicle.avg_wait.total_seconds() // 60)|int }} min
+            {% else %}
+              —
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="4" class="text-center text-body-secondary py-4">
+            No vehicle data is available.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
