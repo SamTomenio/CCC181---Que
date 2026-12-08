@@ -10,6 +10,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from models import Company, Service, Ticket, Truck, db
+from queries import (call_next as call_next_ticket, daily_summary,
+                     queue_position, services_today, vehicle_report,
+                     waiting_list)
 
 load_dotenv()
 
@@ -20,6 +23,10 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db.init_app(app)
 migrate = Migrate(app, db)
+
+from api import api  # noqa: E402
+
+app.register_blueprint(api)
 
 PLATE_RE = re.compile(r"^[A-Z0-9 -]{4,12}$")
 VEHICLE_TYPES = ["4-wheeler", "6-wheeler", "8-wheeler",
@@ -37,13 +44,15 @@ def format_time(dt):
     return dt.astimezone().strftime("%b %d, %Y %I:%M %p")
 
 
-def status_info(status, position=None, wait=None):
+def status_info(status, position=None, wait=None, in_line=None):
     """Label, colour and message that the ticket page shows."""
     if status == "waiting":
-        if position == 1:
-            msg = "You are next in line."
+        if position is None:
+            msg = "Waiting in line."
+        elif position == 1:
+            msg = "You're next!"
         else:
-            msg = f"{position - 1} trucks ahead of you."
+            msg = f"You are number {position} of {in_line} in line."
         if wait:
             msg += f" About {wait} minutes."
         return {"label": "Waiting", "color": "warning", "message": msg}
@@ -60,14 +69,12 @@ def status_info(status, position=None, wait=None):
 def describe(t):
     """Turn a Ticket row into a dict the templates can use."""
     position = None
+    in_line = None
     wait_minutes = None
     if t.status == "waiting":
-        ahead = db.session.scalar(
-            select(func.count()).select_from(Ticket).where(
-                Ticket.status == "waiting", Ticket.service_id == t.service_id,
-                Ticket.created_at < t.created_at))
-        position = ahead + 1
-        wait_minutes = position * t.service.avg_minutes
+        position, in_line = queue_position(t.id)  # window function (queries.py)
+        if position:
+            wait_minutes = position * t.service.avg_minutes
     return {
         "id": t.id,
         "number": t.id,
@@ -80,7 +87,7 @@ def describe(t):
         "service": t.service.name,
         "service_id": t.service_id,
         "status": t.status,
-        "info": status_info(t.status, position, wait_minutes),
+        "info": status_info(t.status, position, wait_minutes, in_line),
         "bay": t.bay,
         "arrive_by": t.arrive_by.strftime("%I:%M %p").lstrip("0") if t.arrive_by else "",
         "arrive_by_value": t.arrive_by.strftime("%H:%M") if t.arrive_by else "",
@@ -91,6 +98,7 @@ def describe(t):
         "driver_ok_at": format_time(t.driver_ok_at),
         "driver_deleted": t.driver_deleted,
         "position": position,
+        "in_line": in_line,
         "wait_minutes": wait_minutes,
     }
 
@@ -185,12 +193,14 @@ def join():
     service_value = request.form.get("service") or request.form.get("service_id") or ""
 
     errors = {}
-    if not driver_name:
-        errors["name"] = "Please enter the driver's name."
+    if not driver_name or len(driver_name) > 80:
+        errors["name"] = "Enter the driver's name (up to 80 characters)."
         errors["driver_name"] = errors["name"]
         errors["driver"] = errors["name"]
     if not PLATE_RE.match(plate):
         errors["plate"] = "Plate must be 4-12 characters: capital letters, numbers, space or dash."
+    if len(company_name) > 120:
+        errors["company"] = "Company name must be 120 characters or fewer."
     if vehicle_type not in VEHICLE_TYPES:
         vehicle_type = "other"
 
@@ -282,18 +292,23 @@ def driver_delete(ticket_id):
 
 
 # ---------- staff side ----------
+def row_to_dict(r):
+    """Turn a joined row from queries.waiting_list into a dict for staff.html."""
+    d = dict(r)
+    d["id"] = d["number"]
+    d["joined_at"] = format_time(d["created_at"])
+    d["arrive_by"] = (d["arrive_by"].strftime("%I:%M %p").lstrip("0")
+                      if d["arrive_by"] else "")
+    return d
+
+
 @app.route("/staff")
 def staff_dashboard():
     service_id = request.args.get("service_id", type=int)
-    stmt = (select(Ticket).where(Ticket.status.in_(["waiting", "called"]))
-            .order_by(Ticket.created_at))
-    if service_id:
-        stmt = stmt.where(Ticket.service_id == service_id)
-    active = db.session.scalars(stmt).all()
+    active_d = [row_to_dict(r) for r in waiting_list(service_id)]  # ONE join query
     archive = db.session.scalars(
         select(Ticket).where(Ticket.status.in_(["served", "left"]))
         .order_by(Ticket.closed_at.desc())).all()
-    active_d = [describe(t) for t in active]
     return render_template(
         "staff.html",
         queue=active_d,
@@ -306,6 +321,12 @@ def staff_dashboard():
     )
 
 
+@app.route("/staff/reports")
+def staff_reports():
+    return render_template("reports.html", days=daily_summary(),
+                           services=services_today(), vehicles=vehicle_report())
+
+
 def mark_called(t, bay, arrive_by):
     t.status = "called"
     t.called_at = now()
@@ -315,18 +336,14 @@ def mark_called(t, bay, arrive_by):
 
 @app.route("/staff/call-next", methods=["POST"])
 def call_next():
-    stmt = select(Ticket).where(Ticket.status == "waiting")
     sid = request.form.get("service_id", type=int)
-    if sid:
-        stmt = stmt.where(Ticket.service_id == sid)
-    t = db.session.scalar(stmt.order_by(Ticket.created_at).limit(1))
+    t = call_next_ticket(sid, request.form.get("bay", "").strip(),
+                         parse_time(request.form.get("arrive_by")))
     if t is None:
         flash("Nobody is waiting.", "info")
     else:
-        mark_called(t, request.form.get("bay", "").strip(),
-                    parse_time(request.form.get("arrive_by")))
-        db.session.commit()
-    return redirect(url_for("staff_dashboard"))
+        flash(f"Ticket #{t.id} called.", "info")
+    return redirect(url_for("staff_dashboard", service_id=sid))
 
 
 @app.route("/staff/call-selected", methods=["POST"])

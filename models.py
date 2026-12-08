@@ -53,6 +53,9 @@ class Ticket(db.Model):
             name="ck_tickets_status"),
         Index("uq_one_open_ticket_per_truck", "truck_id", unique=True,
               postgresql_where=text("status IN ('waiting','called')")),
+        Index("ix_tickets_waiting", "service_id", "created_at",
+              postgresql_where=text("status = 'waiting'")),
+        Index("ix_tickets_created_at", "created_at"),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     driver_name: Mapped[str] = mapped_column(String(80))
@@ -68,7 +71,7 @@ class Ticket(db.Model):
     driver_deleted: Mapped[bool] = mapped_column(
         default=False, server_default=false())
     truck_id: Mapped[int] = mapped_column(
-        ForeignKey("trucks.id", ondelete="RESTRICT"))
+        ForeignKey("trucks.id", ondelete="RESTRICT"), index=True)
     service_id: Mapped[int] = mapped_column(
         ForeignKey("services.id", ondelete="RESTRICT"))
     truck: Mapped["Truck"] = relationship(back_populates="tickets")
