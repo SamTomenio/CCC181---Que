@@ -27,7 +27,10 @@ data, and a versioned JSON API makes it available to other clients.
 - [Requirements](docs/requirements.md)
 - [REST API reference](docs/api.md)
 - [Week 6 plan](docs/week6/plan.md)
+- [Week 6 query evidence](docs/week6/queries.md)
 - [Week 6 report](docs/week6/report.md)
+- [Call-next concurrency evidence](docs/week6/concurrency.md)
+- [Waiting-queue index performance](docs/week6/performance.md)
 
 ## Run locally
 

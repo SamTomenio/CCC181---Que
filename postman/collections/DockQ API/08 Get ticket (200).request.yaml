@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets/{{ticket_id}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 200", () => pm.response.to.have.status(200));
+      pm.test("has position and in_line", () => { const b = pm.response.json(); pm.expect(b.id).to.eql(Number(pm.collectionVariables.get("ticket_id"))); pm.expect(b).to.have.property("in_line"); });
+    language: text/javascript
+order: 8000

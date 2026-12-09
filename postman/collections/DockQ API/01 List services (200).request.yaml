@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/services"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 200", () => pm.response.to.have.status(200));
+      pm.test("array with a service", () => { const b = pm.response.json(); pm.expect(b).to.be.an("array").that.is.not.empty; pm.collectionVariables.set("service_id", b[0].id); });
+    language: text/javascript
+order: 1000

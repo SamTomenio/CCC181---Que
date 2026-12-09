@@ -12,6 +12,8 @@ __pycache__/
 # Editor and OS files
 .vscode/
 .idea/
+.postman/
 .DS_Store
+desktop.ini
 Thumbs.db
  .venv/

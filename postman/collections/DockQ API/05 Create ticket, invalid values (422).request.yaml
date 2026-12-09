@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{base_url}}/api/v1/tickets"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "driver_name": "",
+      "plate": "x",
+      "service_id": 99999
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("status is 422", () => pm.response.to.have.status(422));
+      pm.test("names the bad fields", () => { const e = pm.response.json().errors; pm.expect(e).to.have.property("plate"); pm.expect(e).to.have.property("driver_name"); });
+    language: text/javascript
+order: 5000
